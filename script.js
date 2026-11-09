@@ -2,12 +2,15 @@
   var KEY = "storyshare:v1",
     app = document.getElementById("app");
   var MOODS = [
-    "✨ Inspired",
-    "😊 Happy",
-    "🌊 Adventurous",
-    "😌 Calm",
-    "😢 Reflective",
-    "😤 Frustrated",
+    "✨ inspired to do stuf",
+    "😊 happy",
+    "🌊 adventurous",
+    "😭 cried laughing",
+    "😢 reflected on my life decisions to get here",
+    "😤 frustrated",
+    "🤣 laughed so hard i lost my appetite",
+    "🤬 ragequit on my existence",
+    "😭 sad",
   ];
   var posts = [],
     open = {},
