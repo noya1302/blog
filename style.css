@@ -172,3 +172,13 @@ button.ghost.on {
 .spacer {
   flex: 1;
 }
+.err {
+  color: #c0392b;
+  font:
+    0.85rem system-ui,
+    sans-serif;
+  margin: 0 0 10px;
+}
+.login input {
+  margin-bottom: 10px;
+}

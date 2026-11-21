@@ -1,27 +1,169 @@
 (function () {
-  var KEY = "storyshare:v1",
-    app = document.getElementById("app");
+  var app = document.getElementById("app");
   var MOODS = [
-    "✨ inspired to do stuf",
-    "😊 happy",
-    "🌊 adventurous",
-    "😭 cried laughing",
-    "😢 reflected on my life decisions to get here",
-    "😤 frustrated",
-    "🤣 laughed so hard i lost my appetite",
-    "🤬 ragequit on my existence",
-    "😭 sad",
+    "✨ Inspired",
+    "😊 Happy",
+    "🌊 Adventurous",
+    "😌 Calm",
+    "😢 Reflective",
+    "😤 Frustrated",
   ];
   var posts = [],
     open = {},
     draft = { title: "", body: "", mood: MOODS[0] };
-  try {
-    var raw = localStorage.getItem(KEY);
-    if (raw) posts = JSON.parse(raw) || [];
-  } catch (e) {}
+  var ACC = "storyshare:accounts",
+    cur = null,
+    mode = "login",
+    authErr = "",
+    ld = { u: "", p: "" };
+  function sget() {
+    try {
+      return sessionStorage.getItem("storyshare:cur");
+    } catch (e) {
+      return null;
+    }
+  }
+  function sset(v) {
+    try {
+      v
+        ? sessionStorage.setItem("storyshare:cur", v)
+        : sessionStorage.removeItem("storyshare:cur");
+    } catch (e) {}
+  }
+  function accounts() {
+    try {
+      return JSON.parse(localStorage.getItem(ACC)) || {};
+    } catch (e) {
+      return {};
+    }
+  }
+  function saveAcc(a) {
+    try {
+      localStorage.setItem(ACC, JSON.stringify(a));
+    } catch (e) {}
+  }
+  async function hashPw(pw, salt) {
+    var b = await crypto.subtle.digest(
+      "SHA-256",
+      new TextEncoder().encode(salt + ":" + pw),
+    );
+    return Array.from(new Uint8Array(b))
+      .map(function (x) {
+        return x.toString(16).padStart(2, "0");
+      })
+      .join("");
+  }
+  function loadPosts() {
+    posts = [];
+    try {
+      var raw = localStorage.getItem("storyshare:posts:" + cur);
+      if (raw) posts = JSON.parse(raw) || [];
+    } catch (e) {}
+  }
+  async function doAuth() {
+    var u = ld.u.trim().toLowerCase(),
+      p = ld.p,
+      a = accounts();
+    if (!u || p.length < 4) {
+      authErr = "Enter a username and a password of at least 4 characters.";
+      render();
+      return;
+    }
+    try {
+      if (mode === "signup") {
+        if (a[u]) {
+          authErr = "That username is already taken.";
+          render();
+          return;
+        }
+        if (!Object.keys(a).length) {
+          try {
+            var old = localStorage.getItem("storyshare:v1");
+            if (old) localStorage.setItem("storyshare:posts:" + u, old);
+          } catch (e) {}
+        }
+        var salt = uid();
+        a[u] = { salt: salt, hash: await hashPw(p, salt) };
+        saveAcc(a);
+      } else {
+        var ok = a[u] && a[u].hash === (await hashPw(p, a[u].salt));
+        if (!ok) {
+          authErr = "Wrong username or password.";
+          render();
+          return;
+        }
+      }
+    } catch (e) {
+      authErr = "Couldn’t sign in on this browser.";
+      render();
+      return;
+    }
+    cur = u;
+    sset(u);
+    ld.p = "";
+    authErr = "";
+    loadPosts();
+    render();
+  }
+  function logout() {
+    cur = null;
+    sset(null);
+    posts = [];
+    mode = "login";
+    render();
+  }
+  function renderLogin() {
+    var su = mode === "signup";
+    var h =
+      '<div class="card login"><h2 style="margin:0 0 12px">' +
+      (su ? "Create your account" : "Log in") +
+      "</h2>";
+    h +=
+      '<input id="u" autocomplete="username" placeholder="Username" value="' +
+      esc(ld.u) +
+      '">';
+    h +=
+      '<input id="p" type="password" autocomplete="' +
+      (su ? "new-password" : "current-password") +
+      '" placeholder="Password" value="' +
+      esc(ld.p) +
+      '">';
+    if (authErr) h += '<div class="err">' + esc(authErr) + "</div>";
+    h +=
+      '<button id="auth" style="width:100%">' +
+      (su ? "Sign up" : "Log in") +
+      "</button>";
+    h +=
+      '<p class="note" style="padding:14px 0 0">' +
+      (su
+        ? 'Already have an account? <button class="ghost" data-mode="login">Log in</button>'
+        : 'New here? <button class="ghost" data-mode="signup">Create an account</button>') +
+      "</p>";
+    h +=
+      '<p class="note" style="padding:0;font-size:.78rem">Accounts are stored in this browser only.</p></div>';
+    var ae = document.activeElement,
+      id = ae && ae.id,
+      v = ae && ae.value,
+      pos = ae && ae.selectionStart;
+    app.innerHTML = h;
+    if (id === "u" || id === "p") {
+      var el = document.getElementById(id);
+      if (el) {
+        el.value = v;
+        el.focus();
+        try {
+          el.setSelectionRange(pos, pos);
+        } catch (e) {}
+      }
+    }
+  }
+  cur = sget();
+  if (cur && !accounts()[cur]) cur = null;
+  if (cur) loadPosts();
+  if (!Object.keys(accounts()).length) mode = "signup";
   function save() {
     try {
-      localStorage.setItem(KEY, JSON.stringify(posts));
+      localStorage.setItem("storyshare:posts:" + cur, JSON.stringify(posts));
     } catch (e) {}
   }
   function esc(s) {
@@ -41,8 +183,17 @@
   }
 
   function render() {
+    if (!cur) {
+      renderLogin();
+      return;
+    }
+    renderApp();
+  }
+  function renderApp() {
     var h =
-      '<div class="card"><input id="t" maxlength="120" placeholder="Give your story a title" value="' +
+      '<div class="meta" style="justify-content:space-between;margin-top:14px"><span>Signed in as <b>' +
+      esc(cur) +
+      '</b></span><button class="ghost" data-logout="1">Log out</button></div><div class="card"><input id="t" maxlength="120" placeholder="Give your story a title" value="' +
       esc(draft.title) +
       '">';
     h +=
@@ -140,6 +291,8 @@
   }
 
   app.addEventListener("input", function (e) {
+    if (e.target.id === "u") ld.u = e.target.value;
+    if (e.target.id === "p") ld.p = e.target.value;
     if (e.target.id === "t") draft.title = e.target.value;
     if (e.target.id === "b") draft.body = e.target.value;
   });
@@ -149,6 +302,20 @@
   app.addEventListener("click", function (e) {
     var t = e.target,
       d = t.dataset || {};
+    if (t.id === "auth") {
+      doAuth();
+      return;
+    }
+    if (d.logout) {
+      logout();
+      return;
+    }
+    if (d.mode) {
+      mode = d.mode;
+      authErr = "";
+      render();
+      return;
+    }
     if (t.id === "pub") {
       var ti = draft.title.trim(),
         bo = draft.body.trim();
@@ -202,6 +369,10 @@
     }
   });
   app.addEventListener("keydown", function (e) {
+    if (e.key === "Enter" && (e.target.id === "u" || e.target.id === "p")) {
+      doAuth();
+      return;
+    }
     if (e.key === "Enter" && e.target.id && e.target.id.indexOf("c-") === 0) {
       var b = app.querySelector('[data-send="' + e.target.id.slice(2) + '"]');
       if (b) b.click();
